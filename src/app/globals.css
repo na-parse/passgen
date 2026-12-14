@@ -246,10 +246,16 @@ body {
 /* Password List                                                     */
 /* ================================================================= */
 
+.pg-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
 .pg-hint {
   font-size: 12px;
   color: var(--gray-mid);
-  margin-bottom: 8px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -462,6 +468,28 @@ body:has(.pg-modal[open]) { overflow: hidden; }
 .pg-modal-actions {
   display: flex;
   gap: 10px;
+}
+
+/* ================================================================= */
+/* Unattended Passwords Reminder                                     */
+/* ================================================================= */
+
+/* The backdrop blur alone can leave passwords readable */
+body:has(.pg-reminder[open]) .pg-list { visibility: hidden; }
+
+.pg-reminder-text {
+  color: var(--desc);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pg-reminder-text p            { margin: 0 0 10px; }
+.pg-reminder-text p:last-child { margin-bottom: 0; }
+
+@media (max-width: 420px) {
+  .pg-reminder-actions { flex-wrap: wrap; }
+  .pg-reminder-actions .pg-btn { flex: 1; }
+  .pg-reminder-actions .pg-btn-flex { flex-basis: 100%; }
 }
 
 /* ================================================================= */

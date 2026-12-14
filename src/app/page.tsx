@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useRef, useSyncExternalStore } from "react";
+import { Fragment, useState, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import type { ComponentProps, SubmitEvent, RefObject } from "react";
 import { generatePassword, PasswordConfig } from "@/lib/passwordGenerator";
 
@@ -19,6 +19,8 @@ const DEFAULT_CONFIG: PasswordConfig = {
 const CONFIG_KEY = "passgen-config";
 const THEME_KEY = "passgen-theme";
 const SAVED_KEY = "passgen-saved-configs";
+
+const REMINDER_MINUTES = 5;
 
 interface SavedConfig {
   name: string;
@@ -146,6 +148,28 @@ function copyToClipboard(text: string): Promise<void> {
   });
 }
 
+function formatTimestamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return [
+    date.getFullYear(),
+    date.getMonth() + 1,
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+  ].map(pad).join("");
+}
+
+function downloadPasswords(passwords: string[]): void {
+  const url = URL.createObjectURL(new Blob([passwords.join("\n") + "\n"], { type: "text/plain" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${window.location.hostname}_passlist_${formatTimestamp(new Date())}.txt`;
+  link.click();
+  // Revoking right away can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 40_000);
+}
+
 function Modal({ title, className = "", children, ...props }: ComponentProps<"dialog"> & { title: string }) {
   return (
     <dialog
@@ -259,10 +283,25 @@ export default function PassgenPage() {
   const [mounted, setMounted] = useState(false);
   const configDialog = useRef<HTMLDialogElement>(null);
   const savedDialog = useRef<HTMLDialogElement>(null);
+  const reminderDialog = useRef<HTMLDialogElement>(null);
+  const [reminderRestarts, restartReminder] = useReducer((n: number) => n + 1, 0);
+  const hasPasswords = passwords.length > 0;
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 50);
   }, []);
+
+  // Compares clock times because a single long timeout pauses while the computer sleeps.
+  useEffect(() => {
+    if (!hasPasswords) return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - startedAt < REMINDER_MINUTES * 60_000) return;
+      clearInterval(timer);
+      if (!reminderDialog.current?.open) reminderDialog.current?.showModal();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [hasPasswords, reminderRestarts]);
 
   const toggleTheme = () => writeStored(THEME_KEY, theme === "light" ? "dark" : "light");
 
@@ -283,9 +322,18 @@ export default function PassgenPage() {
     if (validationError) { openConfig(); return; }
     const pwd = generatePassword(config);
     setPasswords([pwd, ...passwords]);
+    restartReminder();
+  };
+
+  const handleFlush = () => setPasswords([]);
+
+  const handleExport = () => {
+    downloadPasswords(passwords);
+    restartReminder();
   };
 
   const handleCopy = async (password: string) => {
+    restartReminder();
     try {
       await copyToClipboard(password);
       setShowCopied(true);
@@ -351,8 +399,8 @@ export default function PassgenPage() {
             CONFIG
           </button>
           <button
-            onClick={() => setPasswords([])}
-            disabled={passwords.length === 0}
+            onClick={handleFlush}
+            disabled={!hasPasswords}
             className="pg-btn pg-btn-red pg-btn-icon"
           >
             FLUSH
@@ -365,7 +413,7 @@ export default function PassgenPage() {
         </div>
 
         {/* Empty State */}
-        {passwords.length === 0 && (
+        {!hasPasswords && (
           <div className="pg-empty-state">
             <p>
               <span style={{ color: "var(--red)", fontWeight: 700 }}>Passgen</span> generates
@@ -382,8 +430,19 @@ export default function PassgenPage() {
           </div>
         )}
 
-        {/* Password hint */}
-        {passwords.length > 0 && <div className="pg-hint">click to copy</div>}
+        {/* Password hint and export */}
+        {hasPasswords && (
+          <div className="pg-list-header">
+            <span className="pg-hint">click to copy</span>
+            <button
+              onClick={handleExport}
+              className="pg-chip"
+              title="Download the list as an unencrypted text file"
+            >
+              EXPORT
+            </button>
+          </div>
+        )}
 
         {/* Password List */}
         <div className="pg-list">
@@ -495,6 +554,34 @@ export default function PassgenPage() {
       {/* Saved Configs Panel */}
       <SavedConfigs ref={savedDialog} config={config} validationError={validationError} />
 
+      {/* Unattended Passwords Reminder; globals.css hides the list while it is open */}
+      <Modal
+        ref={reminderDialog}
+        title="PASSWORDS STILL LISTED"
+        className="pg-reminder"
+        aria-describedby="pg-reminder-text"
+        onClose={restartReminder}
+      >
+        <div className="pg-modal-body">
+          <div id="pg-reminder-text" className="pg-reminder-text">
+            <p>
+              Don&#39;t leave generated passwords on screen or unattended. Save the ones you need
+              to your password manager, then clear the list.
+            </p>
+            <p>Exports are unencrypted text files. Delete them when you&#39;re done.</p>
+          </div>
+          <form method="dialog" className="pg-modal-actions pg-reminder-actions">
+            <button className="pg-btn pg-btn-sm pg-btn-flex">KEEP</button>
+            <button type="button" onClick={handleExport} className="pg-btn pg-btn-sm">
+              EXPORT
+            </button>
+            <button onClick={handleFlush} className="pg-btn pg-btn-red pg-btn-sm">
+              CLEAR
+            </button>
+          </form>
+        </div>
+      </Modal>
+
       {/* Toast */}
       {showCopied && <div className="pg-toast">COPIED</div>}
 
@@ -542,6 +629,7 @@ export default function PassgenPage() {
             <p><strong>Client-Side Generation:</strong> All passwords are generated entirely in your browser using the Web Cryptography API. No passwords are transmitted to any server, stored remotely, or processed by third parties.</p>
             <p><strong>Configuration Storage:</strong> Your password generation settings and saved configs are stored only in your browser&#39;s localStorage. This data remains on your device and is never transmitted to any server.</p>
             <p><strong>Zero Tracking:</strong> This application contains no analytics, tracking pixels, cookies, or telemetry. We have no mechanism to identify you or track what you do with this tool.</p>
+            <p><strong>Password Export:</strong> Exporting saves the current password list to your device as an unencrypted text file. The file is created in your browser and is never sent to any server. Delete it once you no longer need it.</p>
             <p><strong>External Resources:</strong> All fonts are self-hosted and served directly from this site. No external font services or third-party resources are loaded.</p>
             <p><strong>Your Security Responsibility:</strong> Back up generated passwords to your password manager immediately. Clear your browser history/cache if needed. Your security depends on your device and browser security.</p>
           </div>
