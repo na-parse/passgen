@@ -16,6 +16,12 @@ Added a configurable drawer that can be opened by clicking on the settings
 panel.  Settings will be remembered/retained using local storage methods
 as well for easy recall.
 
+### Password list
+
+Generated passwords stay on the page until you flush or reload.  If they sit
+for 5 minutes, a reminder hides the list and asks whether to keep, export or
+clear it.  Exports are unencrypted text files with one password per line.
+
 ## Why?
 
 ### Security

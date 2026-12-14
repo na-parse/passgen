@@ -25,6 +25,8 @@ passgen is a browser-based password generator. Password generation happens entir
 - Saved configs panel for reusable presets
 - Custom symbol charset support
 - Copy-to-clipboard password history
+- Password list export to a text file
+- Reminder when generated passwords are left on screen
 - Light/dark theme toggle
 - Privacy and terms panels in the footer
 - Production deployment via Bun + systemd
@@ -161,6 +163,16 @@ The generator now uses the Web Crypto API for all random choices:
 - `FLUSH` clears in-memory password history.
 - The config summary bar shows the active ruleset in compact form.
 - Clicking a password copies it to the clipboard.
+- `EXPORT` downloads the list, in the order shown, with one password per line. The file is named `{hostname}_passlist_{yyyymmddhhmmss}.txt`, using local time.
+
+### Unattended Passwords Reminder
+
+A modal opens when passwords are listed and 5 minutes (`REMINDER_MINUTES` in `page.tsx`) have passed since the last password action. It offers `KEEP`, `EXPORT`, and `CLEAR`.
+
+- Generating, copying, exporting, and closing the reminder restart the 5 minutes. Other page activity does not, so the reminder returns for as long as an untouched list remains.
+- The list is hidden, not just blurred, while the reminder is open.
+- Nothing is cleared automatically, because someone may still need the list. An unanswered reminder stays open with the list hidden.
+- `EXPORT` leaves the reminder open so the list can be cleared next.
 
 ### Configuration Modal
 
@@ -203,6 +215,7 @@ Key state values include:
 
 - `config`
 - `passwords`
+- `reminderRestarts`
 - `showCopied`
 - `validationError`
 - `expandedPolicy`
@@ -217,7 +230,7 @@ Key state values include:
 - `passgen-saved-configs`
 - `passgen-theme`
 
-Stored data is plain JSON/string data. No generated passwords are written to storage.
+Stored data is plain JSON/string data. No generated passwords are written to storage; the only file output is an export the user asks for.
 
 ---
 
@@ -244,7 +257,8 @@ Configured in [`next.config.ts`](./next.config.ts):
 
 - Font files are vendored locally, so the app no longer depends on external font fetching during runtime or build.
 - Config, saved configs, and theme are stored unencrypted in `localStorage`.
-- Password history exists in page memory until flushed or the page is reloaded.
+- Password history exists in page memory until flushed or the page is reloaded. The reminder hides the list but does not clear it, and anyone at the device can dismiss it.
+- Exported password lists are unencrypted text files.
 
 ---
 

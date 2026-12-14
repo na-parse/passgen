@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 
 
+## [Unreleased]
+
+### Added
+- Reminder to keep, export, or clear passwords left on screen for 5 minutes
+- Password list export to a text file
+
+
 ## [0.2.1] - 2025-12-18
 
 - No-Symbol-As-First-Char swapout rule causing symbol accumulation in final character
