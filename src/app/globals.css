@@ -458,6 +458,96 @@ body:has(.pg-modal[open]) { overflow: hidden; }
 }
 
 /* ================================================================= */
+/* Saved Configs Panel                                               */
+/* ================================================================= */
+
+@keyframes slideRight { from { transform: translateX(-100%); } }
+
+.pg-drawer {
+  margin: 0;
+  width: calc(100% - 44px);
+  max-width: 360px;
+  height: 100%;
+  max-height: 100%;
+  border-width: 0 2px 0 0;
+  animation: slideRight 0.2s ease-out;
+}
+
+.pg-save-row {
+  display: flex;
+  gap: 10px;
+}
+
+.pg-save-row .pg-input { flex: 1; min-width: 0; }
+
+.pg-saved-empty {
+  margin: 0;
+  color: var(--desc);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pg-saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pg-saved-item {
+  display: flex;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.pg-saved-item:hover { border-color: var(--fg); }
+
+.pg-saved-item button {
+  border: none;
+  background: none;
+  color: var(--desc);
+  cursor: pointer;
+}
+
+.pg-saved-item .pg-saved-apply {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pg-saved-apply[aria-current="true"] { box-shadow: inset 4px 0 var(--red); }
+
+.pg-saved-summary {
+  font-family: var(--font-fira-code), 'Fira Code', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pg-saved-item .pg-saved-delete {
+  min-width: 44px;
+  min-height: 44px;
+  font-family: var(--font-archivo), 'Archivo', sans-serif;
+  font-size: 24px;
+}
+
+.pg-saved-delete:hover { color: var(--fg); }
+
+.pg-saved-item .pg-saved-confirm {
+  background: var(--red);
+  color: #0a0a0a;
+  font-family: var(--font-archivo-black), 'Archivo Black', sans-serif;
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+/* ================================================================= */
 /* Chips                                                             */
 /* ================================================================= */
 
@@ -488,10 +578,10 @@ body:has(.pg-modal[open]) { overflow: hidden; }
 }
 
 /* ================================================================= */
-/* Theme Toggle                                                      */
+/* Corner Buttons (saved configs, theme)                             */
 /* ================================================================= */
 
-.pg-theme-toggle {
+.pg-corner-btn {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -508,7 +598,9 @@ body:has(.pg-modal[open]) { overflow: hidden; }
   z-index: 80;
 }
 
-.pg-theme-toggle:hover {
+.pg-corner-left { right: auto; left: 16px; }
+
+.pg-corner-btn:hover {
   background: var(--fg);
   color: var(--bg);
 }
