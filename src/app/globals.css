@@ -641,6 +641,16 @@ body:has(.pg-modal[open]) { overflow: hidden; }
   letter-spacing: 0.1em;
 }
 
+/* Too narrow for one row: let the groups wrap onto two */
+@media (max-width: 600px) {
+  .pg-footer-inner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 16px;
+    white-space: nowrap;
+  }
+}
+
 .pg-footer-links {
   display: flex;
   align-items: center;
