@@ -9,6 +9,8 @@ WorkingDirectory=/var/www/passgen
 ExecStart=/usr/local/bin/bun run start
 Restart=on-failure
 RestartSec=5
+# bun exits 143 (128+SIGTERM) on a normal stop
+SuccessExitStatus=143
 Environment=NODE_ENV=production
 Environment=PORT=3012
 SyslogIdentifier=node_passgen
