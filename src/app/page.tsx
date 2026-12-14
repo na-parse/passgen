@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { Fragment, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { generatePassword, PasswordConfig } from "@/lib/passwordGenerator";
 
 const PASSGEN_SAFESET = "!@#$%&_.,{}[]/";
@@ -45,7 +45,7 @@ function parseConfig(stored: string | null): PasswordConfig {
   }
 
   try {
-    return JSON.parse(stored) as PasswordConfig;
+    return { ...DEFAULT_CONFIG, ...JSON.parse(stored) };
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -55,12 +55,16 @@ function updateConfig(newConfig: PasswordConfig): void {
   writeStored(CONFIG_KEY, JSON.stringify(newConfig));
 }
 
+function sumMinimums(config: PasswordConfig): number {
+  return config.upper[0] + config.lower[0] + config.digits[0] + config.symbols[0];
+}
+
 function validateConfig(config: PasswordConfig): string | null {
-  if (config.length < 10) return "ERR: LENGTH < 10";
+  if (config.length < 10) return "Length must be 10 or more";
   const mins = [config.upper[0], config.lower[0], config.digits[0], config.symbols[0]];
-  if (mins.some((m) => m < 0)) return "ERR: NEGATIVE VALUE DETECTED";
-  const totalMin = mins.reduce((sum, m) => sum + m, 0);
-  if (totalMin > config.length) return `ERR: MIN_CHARS(${totalMin}) EXCEEDS LENGTH(${config.length})`;
+  if (mins.some((m) => m < 0)) return "Counts can't be negative";
+  const totalMin = sumMinimums(config);
+  if (totalMin > config.length) return `Minimums total ${totalMin}, length ${config.length}`;
   const checks = [
     { name: "UPPER",   tuple: config.upper },
     { name: "LOWER",   tuple: config.lower },
@@ -69,11 +73,17 @@ function validateConfig(config: PasswordConfig): string | null {
   ];
   for (const check of checks) {
     if (check.tuple[1] !== null && check.tuple[1] < check.tuple[0])
-      return `ERR: ${check.name}.MAX < ${check.name}.MIN`;
+      return `${check.name} max is below its min`;
   }
-  if (!config.useSymbols || config.useSymbols.length === 0) return "ERR: EMPTY SYMBOL CHARSET";
+  const cap = (t: [number, number | null]) => t[1] ?? Infinity;
+  const otherMax = cap(config.upper) + cap(config.lower) + cap(config.digits);
+  const totalMax = otherMax + cap(config.symbols);
+  // Passwords never start with a symbol, so at least one other character is needed.
+  if (otherMax === 0 || config.symbols[0] >= config.length) return "Needs a letter or digit";
+  if (totalMax < config.length) return `Maximums total ${totalMax}, length ${config.length}`;
+  if (!config.useSymbols && config.symbols[1] !== 0) return "Symbol set is empty";
   for (const char of config.useSymbols) {
-    if (!OWASP_SAFESET.includes(char)) return `ERR: INVALID GLYPH "${char}"`;
+    if (!OWASP_SAFESET.includes(char)) return `Symbol set can't include "${char}"`;
   }
   return null;
 }
@@ -118,26 +128,31 @@ export default function PassgenPage() {
   const theme = useStored(THEME_KEY) === "dark" ? "dark" : "light";
   const [passwords, setPasswords] = useState<string[]>([]);
   const [showCopied, setShowCopied] = useState(false);
-  const [showConfig, setShowConfig] = useState(false);
-  const [showInvalidConfig, setShowInvalidConfig] = useState(false);
   const [expandedPolicy, setExpandedPolicy] = useState<"privacy" | "terms" | null>(null);
   const [mounted, setMounted] = useState(false);
+  const configDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 50);
   }, []);
 
-  useEffect(() => {
-    if (!showConfig) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowConfig(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showConfig]);
-
   const toggleTheme = () => writeStored(THEME_KEY, theme === "light" ? "dark" : "light");
 
+  const openConfig = () => configDialog.current?.showModal();
+
+  const updateLimit = (
+    key: "upper" | "lower" | "digits" | "symbols",
+    bound: "min" | "max",
+    input: HTMLInputElement
+  ) => {
+    if (input.validity.badInput) return;
+    const [min, max] = config[key];
+    const value = input.value === "" ? null : parseInt(input.value);
+    updateConfig({ ...config, [key]: bound === "min" ? [value ?? 0, max] : [min, value] });
+  };
+
   const handleGenerate = () => {
-    if (validationError) { setShowInvalidConfig(true); return; }
+    if (validationError) { openConfig(); return; }
     const pwd = generatePassword(config);
     setPasswords([pwd, ...passwords]);
   };
@@ -192,7 +207,7 @@ export default function PassgenPage() {
           >
             GENERATE
           </button>
-          <button onClick={() => setShowConfig(true)} className="pg-btn pg-btn-icon">
+          <button onClick={openConfig} className="pg-btn pg-btn-icon">
             CONFIG
           </button>
           <button
@@ -205,7 +220,7 @@ export default function PassgenPage() {
         </div>
 
         {/* Config Summary Bar */}
-        <div className="pg-config-bar" onClick={() => setShowConfig(true)}>
+        <div className="pg-config-bar" onClick={openConfig}>
           {formatConfigBar(config)}
         </div>
 
@@ -241,140 +256,111 @@ export default function PassgenPage() {
       </div>
 
       {/* Config Modal */}
-      {showConfig && (
-        <div className="pg-overlay" onClick={() => setShowConfig(false)}>
-          <div className="pg-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="pg-modal-header">
-              <span className="pg-modal-title">PARAMETERS</span>
-              <button className="pg-close-btn" onClick={() => setShowConfig(false)}>
-                &#10005;
-              </button>
+      <dialog
+        ref={configDialog}
+        className="pg-modal"
+        aria-labelledby="pg-modal-title"
+        aria-describedby="pg-status"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+      >
+        <form method="dialog" className="pg-modal-header">
+          <span id="pg-modal-title" className="pg-modal-title">CONFIG</span>
+          <button className="pg-close-btn" aria-label="Close">&times;</button>
+        </form>
+
+        {/* Only errors are announced; the minimums change on every slider step */}
+        <div id="pg-status" className={`pg-status${validationError ? " pg-status-error" : ""}`}>
+          <span role="status">{validationError}</span>
+          {!validationError && `Minimums use ${sumMinimums(config)} of ${config.length}`}
+        </div>
+
+        <div className="pg-modal-body">
+          {/* Length slider */}
+          <div>
+            <div className="pg-length-row">
+              <span className="pg-label">LENGTH</span>
+              <span className="pg-length-value">{config.length}</span>
             </div>
-            <div className="pg-modal-body">
-              {validationError && (
-                <div className="pg-error">{validationError}</div>
-              )}
+            <input
+              type="range"
+              min="10"
+              max="64"
+              aria-label="Length"
+              value={config.length}
+              onChange={(e) => updateConfig({ ...config, length: parseInt(e.target.value) || 10 })}
+            />
+          </div>
 
-              {/* Length slider */}
-              <div style={{ marginBottom: 20 }}>
-                <div className="pg-length-row">
-                  <span className="pg-label">LENGTH</span>
-                  <span className="pg-length-value">{config.length}</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="64"
-                  value={config.length}
-                  onChange={(e) => updateConfig({ ...config, length: parseInt(e.target.value) || 10 })}
-                />
-              </div>
+          {/* Min/max fields */}
+          <div className="pg-limits">
+            <span />
+            <span className="pg-sublabel">min</span>
+            <span className="pg-sublabel">max</span>
+            {(["upper", "lower", "digits", "symbols"] as const).map((key) => (
+              <Fragment key={key}>
+                <span className="pg-label">{key}</span>
+                {(["min", "max"] as const).map((bound, i) => (
+                  <input
+                    key={bound}
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    aria-label={`${key} ${bound}`}
+                    // A string, so React also rewrites equal numbers such as "012"
+                    value={String(config[key][i] ?? "")}
+                    placeholder="any"
+                    onChange={(e) => updateLimit(key, bound, e.target)}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    className="pg-input"
+                  />
+                ))}
+              </Fragment>
+            ))}
+          </div>
 
-              {/* Min/max fields */}
+          {/* Symbol set */}
+          <div>
+            <div className="pg-charset-row">
+              <span className="pg-label">SYMBOL SET</span>
               {[
-                { label: "UPPER",   key: "upper"   as const },
-                { label: "LOWER",   key: "lower"   as const },
-                { label: "DIGITS",  key: "digits"  as const },
-                { label: "SYMBOLS", key: "symbols" as const },
-              ].map(({ label, key }) => (
-                <div key={key} style={{ marginBottom: 14 }}>
-                  <span className="pg-label">{label}</span>
-                  <div className="pg-field-row">
-                    <div>
-                      <div className="pg-sublabel">min</div>
-                      <input
-                        type="number"
-                        min="0"
-                        value={config[key][0]}
-                        onChange={(e) => updateConfig({ ...config, [key]: [parseInt(e.target.value) || 0, config[key][1]] })}
-                        className="pg-input"
-                      />
-                    </div>
-                    <div>
-                      <div className="pg-sublabel">max</div>
-                      <input
-                        type="number"
-                        min="0"
-                        value={config[key][1] ?? ""}
-                        placeholder="null"
-                        onChange={(e) => updateConfig({ ...config, [key]: [config[key][0], e.target.value === "" ? null : parseInt(e.target.value)] })}
-                        className="pg-input"
-                      />
-                    </div>
-                  </div>
-                </div>
+                { label: "SAFE",  set: PASSGEN_SAFESET },
+                { label: "OWASP", set: OWASP_SAFESET },
+              ].map(({ label, set }) => (
+                <button
+                  key={label}
+                  aria-pressed={config.useSymbols === set}
+                  onClick={() => updateConfig({ ...config, useSymbols: set })}
+                  className={`pg-chip ${config.useSymbols === set ? "pg-chip-active" : ""}`}
+                >
+                  {label}
+                </button>
               ))}
-
-              <hr className="pg-rule-divider" />
-
-              {/* Charset */}
-              <div style={{ marginBottom: 16 }}>
-                <span className="pg-label">CHARSET</span>
-                <input
-                  type="text"
-                  value={config.useSymbols}
-                  onChange={(e) => updateConfig({ ...config, useSymbols: e.target.value })}
-                  className="pg-input"
-                  style={{ marginBottom: 8 }}
-                />
-                <div className="pg-charset-chips">
-                  <button
-                    onClick={() => updateConfig({ ...config, useSymbols: PASSGEN_SAFESET })}
-                    className={`pg-chip ${config.useSymbols === PASSGEN_SAFESET ? "pg-chip-active" : ""}`}
-                  >
-                    SafeSet
-                  </button>
-                  <button
-                    onClick={() => updateConfig({ ...config, useSymbols: OWASP_SAFESET })}
-                    className={`pg-chip ${config.useSymbols === OWASP_SAFESET ? "pg-chip-active" : ""}`}
-                  >
-                    OWASP
-                  </button>
-                </div>
-              </div>
-
-              <button onClick={() => updateConfig(DEFAULT_CONFIG)} className="pg-btn pg-btn-sm">
-                RESET DEFAULTS
-              </button>
             </div>
+            <input
+              type="text"
+              aria-label="Symbol set"
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={config.useSymbols}
+              onChange={(e) => updateConfig({ ...config, useSymbols: e.target.value })}
+              className="pg-input"
+            />
           </div>
-        </div>
-      )}
 
-      {/* Invalid Config Modal */}
-      {showInvalidConfig && (
-        <div className="pg-overlay" onClick={() => setShowInvalidConfig(false)}>
-          <div className="pg-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="pg-modal-header">
-              <span className="pg-modal-title">INVALID CONFIGURATION</span>
-              <button className="pg-close-btn" onClick={() => setShowInvalidConfig(false)}>
-                &#10005;
-              </button>
-            </div>
-            <div className="pg-modal-body">
-              <div className="pg-error">{validationError}</div>
-              <p style={{ margin: "16px 0 20px" }}>
-                Your saved configuration is invalid. Reset to defaults to continue generating passwords,
-                or close this dialog and adjust your settings via CONFIG.
-              </p>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button
-                  onClick={() => { updateConfig(DEFAULT_CONFIG); setShowInvalidConfig(false); }}
-                  className="pg-btn pg-btn-flex"
-                >
-                  RESET TO DEFAULTS
-                </button>
-                <button
-                  onClick={() => { setShowInvalidConfig(false); setShowConfig(true); }}
-                  className="pg-btn pg-btn-icon"
-                >
-                  CONFIG
-                </button>
-              </div>
-            </div>
-          </div>
+          <form method="dialog" className="pg-modal-actions">
+            <button className="pg-btn pg-btn-sm pg-btn-flex">DONE</button>
+            <button
+              type="button"
+              onClick={() => updateConfig(DEFAULT_CONFIG)}
+              className="pg-btn pg-btn-red pg-btn-sm"
+            >
+              RESET
+            </button>
+          </form>
         </div>
-      )}
+      </dialog>
 
       {/* Toast */}
       {showCopied && <div className="pg-toast">COPIED</div>}

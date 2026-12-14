@@ -43,6 +43,7 @@ body {
 }
 
 .pg-body[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #151519;
   --fg: #ededf0;
   --surface: #1e1e23;
@@ -206,7 +207,7 @@ body {
 /* Button size / layout variants */
 .pg-btn-flex { flex: 1; }
 .pg-btn-icon { padding: 14px 20px; }
-.pg-btn-sm   { width: 100%; font-size: 12px; padding: 8px; }
+.pg-btn-sm   { font-size: 12px; padding: 0 16px; min-height: 44px; }
 
 /* ================================================================= */
 /* Inputs                                                            */
@@ -214,18 +215,25 @@ body {
 
 .pg-input {
   font-family: var(--font-fira-code), 'Fira Code', monospace;
-  font-size: 14px;
-  background: var(--surface);
+  font-size: 16px;
+  background: var(--bg);
   border: 1px solid var(--rule);
+  border-radius: 0;
   color: var(--fg);
-  padding: 10px 14px;
+  padding: 8px 12px;
+  min-height: 40px;
   outline: none;
   width: 100%;
   transition: border-color 0.2s;
 }
 
 .pg-input:focus { border-color: var(--fg); }
-.pg-input::placeholder { color: var(--gray-mid); }
+.pg-input::placeholder { color: var(--desc); opacity: 1; }
+
+/* Spinners differ in every browser; arrow keys still step the value */
+.pg-input[type="number"] { appearance: textfield; }
+.pg-input::-webkit-inner-spin-button,
+.pg-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
 /* ================================================================= */
 /* Password List                                                     */
@@ -291,18 +299,15 @@ body {
 .pg-label {
   font-family: var(--font-archivo-black), 'Archivo Black', sans-serif;
   font-weight: 400;
-  font-size: 12px;
-  color: var(--red);
+  font-size: 13px;
+  color: var(--fg);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  display: block;
-  margin-bottom: 6px;
 }
 
 .pg-sublabel {
-  font-size: 11px;
-  color: var(--gray-mid);
-  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--desc);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -330,57 +335,65 @@ body {
 /* Config Modal                                                      */
 /* ================================================================= */
 
-.pg-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: var(--overlay);
-  backdrop-filter: blur(4px);
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
+/* Scoped: a global reset would narrow the 760px page column to 680px */
+.pg-modal, .pg-modal * { box-sizing: border-box; }
 
 .pg-modal {
+  --rule: #868686; /* control borders need 3:1 against --surface */
   background: var(--surface);
+  color: var(--fg);
   border: 2px solid var(--fg);
-  width: 100%;
+  padding: 0;
+  width: calc(100% - 24px);
   max-width: 520px;
-  max-height: 80vh;
-  overflow-y: auto;
+  max-height: calc(100% - 24px);
+  line-height: 1.2;
 }
 
-.pg-modal::-webkit-scrollbar       { width: 6px; }
-.pg-modal::-webkit-scrollbar-track { background: var(--bg); }
-.pg-modal::-webkit-scrollbar-thumb { background: var(--gray-mid); }
+.pg-body[data-theme="dark"] .pg-modal { --rule: #707080; }
+
+.pg-modal[open] { display: flex; flex-direction: column; }
+.pg-modal::backdrop { background: var(--overlay); backdrop-filter: blur(4px); }
+body:has(.pg-modal[open]) { overflow: hidden; }
+
+.pg-modal button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.pg-modal .pg-btn-red:not(:hover) { color: var(--fg); }
+
+.pg-modal-body::-webkit-scrollbar       { width: 6px; }
+.pg-modal-body::-webkit-scrollbar-track { background: var(--bg); }
+.pg-modal-body::-webkit-scrollbar-thumb { background: var(--gray-mid); }
 
 .pg-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--rule);
+  padding: 6px 6px 6px 20px;
 }
 
 .pg-modal-title {
   font-family: var(--font-archivo-black), 'Archivo Black', sans-serif;
-  font-size: 12px;
-  color: var(--red);
+  font-size: 16px;
+  color: var(--fg);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
-.pg-modal-body { padding: 20px; }
+.pg-modal-body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 
 .pg-close-btn {
   background: none;
   border: 1px solid var(--rule);
   color: var(--desc);
   font-family: var(--font-archivo), 'Archivo', sans-serif;
-  font-size: 16px;
-  width: 32px;
-  height: 32px;
+  font-size: 24px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,14 +407,20 @@ body {
   background: var(--bg);
 }
 
-.pg-error {
-  border-left: 3px solid var(--red);
-  padding: 8px 12px;
-  color: var(--red);
-  font-size: 13px;
-  margin-bottom: 14px;
+.pg-status {
+  padding: 8px 20px;
+  border: solid var(--rule);
+  border-width: 1px 0;
   background: var(--bg);
+  color: var(--desc);
   font-family: var(--font-fira-code), 'Fira Code', monospace;
+  font-size: 13px;
+}
+
+.pg-status-error {
+  background: var(--red);
+  border-color: var(--red);
+  color: #0a0a0a;
 }
 
 .pg-length-row {
@@ -411,31 +430,31 @@ body {
   margin-bottom: 8px;
 }
 
-.pg-length-row .pg-label { margin-bottom: 0; }
-
 .pg-length-value {
   font-family: var(--font-archivo-black), 'Archivo Black', sans-serif;
   font-size: 26px;
   color: var(--fg);
 }
 
-.pg-field-row {
+.pg-limits {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.pg-charset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.pg-charset-row .pg-label { flex: 1; }
+
+.pg-modal-actions {
   display: flex;
   gap: 10px;
-}
-
-.pg-field-row > div { flex: 1; }
-
-.pg-rule-divider {
-  border: none;
-  border-bottom: 1px solid var(--rule);
-  margin: 10px 0;
-}
-
-.pg-charset-chips {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
 }
 
 /* ================================================================= */
@@ -444,9 +463,10 @@ body {
 
 .pg-chip {
   font-family: var(--font-archivo), 'Archivo', sans-serif;
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 0 12px;
+  min-height: 32px;
   border: 1px solid var(--rule);
   cursor: pointer;
   transition: all 0.2s;
@@ -601,49 +621,49 @@ body {
 .pg-body input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
   width: 100%;
-  height: 4px;
-  background: var(--gray-mid);
+  height: 44px; /* touch area; the negative margin keeps the row compact */
+  margin: -12px 0;
+  background: none;
   outline: none;
+}
+
+.pg-body input[type="range"]::-webkit-slider-runnable-track {
+  background: var(--gray-mid);
+  height: 4px;
+}
+
+.pg-body input[type="range"]::-moz-range-track {
+  background: var(--gray-mid);
+  height: 4px;
 }
 
 .pg-body input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px; /* centre on the 4px track */
   background: var(--red);
-  border: none;
   cursor: pointer;
-  transition: background 0.2s ease;
-}
-
-.pg-body input[type="range"]::-webkit-slider-thumb:hover { background: #cc0000; }
-
-.pg-body input[type="range"]::-webkit-slider-runnable-track {
-  background: var(--gray-mid);
-  height: 4px;
-  border: none;
 }
 
 .pg-body input[type="range"]::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   background: var(--red);
   border: none;
+  border-radius: 0;
   cursor: pointer;
-  transition: background 0.2s ease;
 }
 
-.pg-body input[type="range"]::-moz-range-thumb:hover { background: #cc0000; }
-
-.pg-body input[type="range"]::-moz-range-track {
-  background: var(--gray-mid);
-  height: 4px;
-  border: none;
+.pg-body input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }
 
-.pg-body input[type="range"]::-moz-range-progress {
-  background: var(--red);
-  height: 4px;
+.pg-body input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }
