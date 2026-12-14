@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState, useEffect, useRef, useSyncExternalStore } from "react";
+import type { ComponentProps, SubmitEvent, RefObject } from "react";
 import { generatePassword, PasswordConfig } from "@/lib/passwordGenerator";
 
 const PASSGEN_SAFESET = "!@#$%&_.,{}[]/";
@@ -17,6 +18,12 @@ const DEFAULT_CONFIG: PasswordConfig = {
 
 const CONFIG_KEY = "passgen-config";
 const THEME_KEY = "passgen-theme";
+const SAVED_KEY = "passgen-saved-configs";
+
+interface SavedConfig {
+  name: string;
+  config: PasswordConfig;
+}
 
 const storageListeners = new Set<() => void>();
 
@@ -88,6 +95,23 @@ function validateConfig(config: PasswordConfig): string | null {
   return null;
 }
 
+// Entries that no longer parse or validate are dropped rather than breaking the page.
+function parseSaved(stored: string | null): SavedConfig[] {
+  try {
+    const saved: SavedConfig[] = JSON.parse(stored ?? "[]");
+    return saved
+      .map(({ name, config }) => ({ name: String(name), config: { ...DEFAULT_CONFIG, ...config } }))
+      .filter(({ config }) => validateConfig(config) === null);
+  } catch {
+    return [];
+  }
+}
+
+// Reads storage again first, so a save made in another tab is not overwritten.
+function updateSaved(change: (saved: SavedConfig[]) => SavedConfig[]): void {
+  writeStored(SAVED_KEY, JSON.stringify(change(parseSaved(localStorage.getItem(SAVED_KEY)))));
+}
+
 function formatConfigBar(config: PasswordConfig): string {
   const fmt = (t: [number, number | null]) =>
     t[1] === null ? `${t[0]},-` : `${t[0]},${t[1]}`;
@@ -122,6 +146,109 @@ function copyToClipboard(text: string): Promise<void> {
   });
 }
 
+function Modal({ title, className = "", children, ...props }: ComponentProps<"dialog"> & { title: string }) {
+  return (
+    <dialog
+      className={`pg-modal ${className}`}
+      aria-label={title}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+      {...props}
+    >
+      <form method="dialog" className="pg-modal-header">
+        <span className="pg-modal-title">{title}</span>
+        <button className="pg-close-btn" aria-label="Close">&times;</button>
+      </form>
+      {children}
+    </dialog>
+  );
+}
+
+function SavedConfigs({ ref, config, validationError }: {
+  ref: RefObject<HTMLDialogElement | null>;
+  config: PasswordConfig;
+  validationError: string | null;
+}) {
+  const saved = parseSaved(useStored(SAVED_KEY));
+  const [input, setInput] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const name = input.trim();
+  const isSameName = (s: SavedConfig) => s.name.toLowerCase() === name.toLowerCase();
+  const exists = saved.some(isSameName);
+
+  const handleSave = (e: SubmitEvent) => {
+    e.preventDefault();
+    const entry = { name, config };
+    updateSaved((all) =>
+      all.some(isSameName) ? all.map((s) => (isSameName(s) ? entry : s)) : [...all, entry]
+    );
+    setInput("");
+  };
+
+  const handleApply = (chosen: PasswordConfig) => {
+    updateConfig(chosen);
+    ref.current?.close();
+  };
+
+  const handleDelete = (target: string) => {
+    if (confirmDelete !== target) { setConfirmDelete(target); return; }
+    updateSaved((all) => all.filter((s) => s.name !== target));
+    setConfirmDelete(null);
+  };
+
+  return (
+    <Modal ref={ref} title="SAVED CONFIGS" className="pg-drawer" onClose={() => setConfirmDelete(null)}>
+      <div className={`pg-status${validationError ? " pg-status-error" : ""}`}>
+        {validationError ?? `Current: ${formatConfigBar(config)}`}
+      </div>
+      <div className="pg-modal-body">
+        <form className="pg-save-row" onSubmit={handleSave}>
+          <input
+            type="text"
+            aria-label="Name for the current config"
+            placeholder="name"
+            maxLength={30}
+            autoComplete="off"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            className="pg-input"
+          />
+          <button disabled={!name || validationError !== null} className="pg-btn pg-btn-sm">
+            {exists ? "REPLACE" : "SAVE"}
+          </button>
+        </form>
+
+        {saved.length === 0 && (
+          <p className="pg-saved-empty">Name the current config and save it to reuse it later.</p>
+        )}
+
+        <ul className="pg-saved-list">
+          {saved.map((s) => (
+            <li key={s.name} className="pg-saved-item">
+              <button
+                onClick={() => handleApply(s.config)}
+                aria-current={JSON.stringify(s.config) === JSON.stringify(config)}
+                className="pg-saved-apply"
+              >
+                <span className="pg-label">{s.name}</span>
+                <span className="pg-saved-summary">{formatConfigBar(s.config)}</span>
+              </button>
+              <button
+                onClick={() => handleDelete(s.name)}
+                onBlur={() => setConfirmDelete(null)}
+                aria-label={confirmDelete === s.name ? `Confirm delete ${s.name}` : `Delete ${s.name}`}
+                className={`pg-saved-delete${confirmDelete === s.name ? " pg-saved-confirm" : ""}`}
+              >
+                {confirmDelete === s.name ? "DELETE?" : "\u00d7"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Modal>
+  );
+}
+
 export default function PassgenPage() {
   const config = parseConfig(useStored(CONFIG_KEY));
   const validationError = validateConfig(config);
@@ -131,6 +258,7 @@ export default function PassgenPage() {
   const [expandedPolicy, setExpandedPolicy] = useState<"privacy" | "terms" | null>(null);
   const [mounted, setMounted] = useState(false);
   const configDialog = useRef<HTMLDialogElement>(null);
+  const savedDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 50);
@@ -167,9 +295,21 @@ export default function PassgenPage() {
 
   return (
     <div className="pg-body" data-theme={theme}>
+      {/* Saved Configs Toggle */}
+      <button
+        className="pg-corner-btn pg-corner-left"
+        onClick={() => savedDialog.current?.showModal()}
+        title="Saved configs"
+        aria-label="Saved configs"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+          <path d="M5 2h14v20l-7-6-7 6z"/>
+        </svg>
+      </button>
+
       {/* Theme Toggle */}
       <button
-        className="pg-theme-toggle"
+        className="pg-corner-btn"
         onClick={toggleTheme}
         title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
       >
@@ -256,18 +396,7 @@ export default function PassgenPage() {
       </div>
 
       {/* Config Modal */}
-      <dialog
-        ref={configDialog}
-        className="pg-modal"
-        aria-labelledby="pg-modal-title"
-        aria-describedby="pg-status"
-        onMouseDown={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
-      >
-        <form method="dialog" className="pg-modal-header">
-          <span id="pg-modal-title" className="pg-modal-title">CONFIG</span>
-          <button className="pg-close-btn" aria-label="Close">&times;</button>
-        </form>
-
+      <Modal ref={configDialog} title="CONFIG" aria-describedby="pg-status">
         {/* Only errors are announced; the minimums change on every slider step */}
         <div id="pg-status" className={`pg-status${validationError ? " pg-status-error" : ""}`}>
           <span role="status">{validationError}</span>
@@ -361,7 +490,10 @@ export default function PassgenPage() {
             </button>
           </form>
         </div>
-      </dialog>
+      </Modal>
+
+      {/* Saved Configs Panel */}
+      <SavedConfigs ref={savedDialog} config={config} validationError={validationError} />
 
       {/* Toast */}
       {showCopied && <div className="pg-toast">COPIED</div>}
@@ -408,7 +540,7 @@ export default function PassgenPage() {
             <div className="pg-policy-title">PRIVACY POLICY</div>
             <p><strong>Open Source:</strong> This application is open source and publicly available on GitHub under the MIT License. You can review the code, fork it, and modify it as needed.</p>
             <p><strong>Client-Side Generation:</strong> All passwords are generated entirely in your browser using the Web Cryptography API. No passwords are transmitted to any server, stored remotely, or processed by third parties.</p>
-            <p><strong>Configuration Storage:</strong> Your password generation settings are stored only in your browser&#39;s localStorage. This data remains on your device and is never transmitted to any server.</p>
+            <p><strong>Configuration Storage:</strong> Your password generation settings and saved configs are stored only in your browser&#39;s localStorage. This data remains on your device and is never transmitted to any server.</p>
             <p><strong>Zero Tracking:</strong> This application contains no analytics, tracking pixels, cookies, or telemetry. We have no mechanism to identify you or track what you do with this tool.</p>
             <p><strong>External Resources:</strong> All fonts are self-hosted and served directly from this site. No external font services or third-party resources are loaded.</p>
             <p><strong>Your Security Responsibility:</strong> Back up generated passwords to your password manager immediately. Clear your browser history/cache if needed. Your security depends on your device and browser security.</p>

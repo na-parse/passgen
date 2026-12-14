@@ -22,6 +22,7 @@ passgen is a browser-based password generator. Password generation happens entir
 
 - Single-page password generation UI
 - Config modal with live validation
+- Saved configs panel for reusable presets
 - Custom symbol charset support
 - Copy-to-clipboard password history
 - Light/dark theme toggle
@@ -174,6 +175,17 @@ The config modal provides:
 
 Changes are saved as they are made, and validation runs on every change. If the config is invalid, `GENERATE` opens the config modal with the error showing. Validation also rejects configs the generator cannot satisfy: symbols only (passwords never start with a symbol) and maximums that total less than the length. Keep messages to about 32 characters so they fit one line at 320px.
 
+### Saved Configs Panel
+
+The bookmark button in the top-left corner opens a side panel that saves the current config under a name.
+
+- Names are matched case-insensitively; saving an existing name replaces it.
+- Selecting an entry applies it and closes the panel. The entry matching the current config is marked.
+- Deleting takes a second click to confirm.
+- An invalid config cannot be saved, and stored entries that fail validation are skipped.
+
+The panel and the config modal share the `Modal` component, a thin wrapper around `<dialog>`.
+
 ### Theme and Footer
 
 - Theme is toggled between light and dark modes and persisted in `localStorage`.
@@ -202,6 +214,7 @@ Key state values include:
 `localStorage` keys:
 
 - `passgen-config`
+- `passgen-saved-configs`
 - `passgen-theme`
 
 Stored data is plain JSON/string data. No generated passwords are written to storage.
@@ -230,7 +243,7 @@ Configured in [`next.config.ts`](./next.config.ts):
 ### Known Tradeoffs
 
 - Font files are vendored locally, so the app no longer depends on external font fetching during runtime or build.
-- Config and theme are stored unencrypted in `localStorage`.
+- Config, saved configs, and theme are stored unencrypted in `localStorage`.
 - Password history exists in page memory until flushed or the page is reloaded.
 
 ---
