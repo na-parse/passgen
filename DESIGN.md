@@ -104,6 +104,10 @@ The application no longer uses Tailwind. All styling is custom CSS, including:
 
 Vendored `.woff2` files for Archivo, Archivo Black, and Fira Code live in the repo and are loaded through `next/font/local`.
 
+#### `src/app/icons/`
+
+SVG sources for the site icon; not served. `key.svg` is the source for `icon.png` (32px), `apple-icon.png` (180px), and the 32px and 48px sizes in `favicon.ico`. `key-16.svg` is a hand-drawn version for the 16px size. Re-export those files when the artwork changes.
+
 #### `next.config.ts`
 
 The Next.js config disables the `X-Powered-By` header and adds a fixed set of security headers, including CSP, HSTS, `X-Frame-Options`, and `Referrer-Policy`.
