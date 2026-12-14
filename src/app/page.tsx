@@ -306,9 +306,10 @@ export default function PassgenPage() {
                     inputMode="numeric"
                     min="0"
                     aria-label={`${key} ${bound}`}
-                    // A string, so React also rewrites equal numbers such as "012"
-                    value={String(config[key][i] ?? "")}
-                    placeholder="any"
+                    // A min of 0 shows as empty, so clearing the field doesn't refill it.
+                    // A string, so React also rewrites equal numbers such as "012".
+                    value={String((bound === "min" ? config[key][i] || "" : config[key][i]) ?? "")}
+                    placeholder={bound === "min" ? "0" : "any"}
                     onChange={(e) => updateLimit(key, bound, e.target)}
                     onWheel={(e) => e.currentTarget.blur()}
                     className="pg-input"
