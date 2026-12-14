@@ -55,8 +55,6 @@ The page component owns all interactive UI state:
 
 - current password policy
 - generated password history
-- config modal visibility
-- invalid-config modal visibility
 - copy toast visibility
 - expanded footer policy panel
 - light/dark theme
@@ -170,10 +168,11 @@ The config modal provides:
 - password length slider
 - min/max inputs for uppercase, lowercase, digits, and symbols
 - symbol charset input
-- preset buttons for `SafeSet` and `OWASP`
-- reset-to-defaults action
+- preset buttons for `SAFE` and `OWASP`
+- a status line showing how much of the length the minimums use, or the current error
+- `DONE` (closes the modal) and `RESET` (restores defaults)
 
-Validation runs on every config change. If the saved config is invalid, generation is blocked and a separate recovery modal offers reset or reopening config.
+Changes are saved as they are made, and validation runs on every change. If the config is invalid, `GENERATE` opens the config modal with the error showing. Validation also rejects configs the generator cannot satisfy: symbols only (passwords never start with a symbol) and maximums that total less than the length. Keep messages to about 32 characters so they fit one line at 320px.
 
 ### Theme and Footer
 
@@ -186,7 +185,7 @@ Validation runs on every config change. If the saved config is invalid, generati
 
 ### React State
 
-The UI is implemented as a single client component using `useState` and `useEffect`. Stored config and theme are read through `useSyncExternalStore`, so the first client render matches the prerendered HTML.
+The UI is implemented as a single client component using `useState` and `useEffect`. Stored config and theme are read through `useSyncExternalStore`, so the first client render matches the prerendered HTML. The config modal is a native `<dialog>` opened through a ref, so the browser owns its open state, focus, and Escape handling.
 
 Key state values include:
 
@@ -194,8 +193,6 @@ Key state values include:
 - `passwords`
 - `showCopied`
 - `validationError`
-- `showConfig`
-- `showInvalidConfig`
 - `expandedPolicy`
 - `theme`
 - `mounted`
